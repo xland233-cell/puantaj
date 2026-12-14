@@ -48,6 +48,8 @@
   .c-RT { background:#c7d2fe; color:#312e81; font-size:10px; }
   input.cell { width:30px; text-align:center; padding:0; cursor:text; }
   input.cell:focus { outline:2px solid var(--accent); background:#fff; }
+  .cell.off { background:transparent; color:#cbd5e1; width:30px; }
+  .cell.off:hover { background:#e5e7eb; color:#374151; }
   .c-S { background:#ffedd5; color:#9a3412; }
   .c-O { background:#bbf7d0; color:#14532d; }
   .c-YG { background:#ffedd5; color:#9a3412; font-size:10px; }
@@ -390,7 +392,7 @@ render.puantaj = () => {
       const date = `${ym}-${String(d).padStart(2,'0')}`;
       const outside = date < e.start || (e.end && date > e.end);
       const c = a[d];
-      h += outside ? '<td style="background:#f9fafb"></td>'
+      h += outside ? `<td style="background:#f9fafb"><button class="cell off" data-off="${e.id}" data-d="${d}" title="${date < e.start ? 'İşe giriş tarihinden (' + fmtDate(e.start) + ') önce' : 'Çıkış tarihinden (' + fmtDate(e.end) + ') sonra'}. Düzenlemek için tıklayın.">–</button></td>`
         : `<td>${cellInput(e.id, d, c)}</td>`;
     }
     h += `<td class="sum"><div class="sumrow"><span><input class="ot" type="number" min="0" step="0.5" data-ot="${e.id}" value="${db.overtime[ym]?.[e.id] || ''}"></span>
@@ -408,6 +410,22 @@ function rerenderKeepFocus() {
   }, 0);
 }
 $('#pGrid').addEventListener('click', ev => {
+  // Personelin işe giriş/çıkış tarihi dışında kalan gün: tarihi bu güne çekmeyi teklif et
+  const off = ev.target.closest('.cell.off');
+  if (off) {
+    const e = empById(off.dataset.off), ym = $('#pMonth').value;
+    const date = `${ym}-${String(off.dataset.d).padStart(2,'0')}`;
+    if (date < e.start) {
+      if (!confirm(`${e.name} için işe giriş tarihi ${fmtDate(e.start)} olarak kayıtlı, bu yüzden ${fmtDate(date)} günü puantaja kapalı.\n\nİşe giriş tarihi ${fmtDate(date)} olarak değiştirilsin mi?`)) return;
+      e.start = date;
+    } else {
+      if (!confirm(`${e.name} için çıkış tarihi ${fmtDate(e.end)} olarak kayıtlı, bu yüzden ${fmtDate(date)} günü puantaja kapalı.\n\nÇıkış tarihi ${fmtDate(date)} olarak değiştirilsin mi?`)) return;
+      e.end = date;
+    }
+    save(); render.puantaj();
+    $(`#pGrid input.cell[data-e="${e.id}"][data-d="${off.dataset.d}"]`)?.focus();
+    return;
+  }
   const b = ev.target.closest('.cell'); if (!b || !brush) return;
   att($('#pMonth').value, b.dataset.e)[b.dataset.d] = brush;
   save(); render.puantaj();
