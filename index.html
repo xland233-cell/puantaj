@@ -46,14 +46,23 @@
   .c-D { background:#fee2e2; color:#991b1b; }
   .c-T { background:#ede9fe; color:#5b21b6; }
   .c-RT { background:#c7d2fe; color:#312e81; font-size:10px; }
-  input.cell { width:34px; text-align:center; padding:0; cursor:text; }
+  input.cell { width:30px; text-align:center; padding:0; cursor:text; }
   input.cell:focus { outline:2px solid var(--accent); background:#fff; }
   .c-S { background:#ffedd5; color:#9a3412; }
   .c-O { background:#bbf7d0; color:#14532d; }
   .c-YG { background:#ffedd5; color:#9a3412; font-size:10px; }
   .legend .cell.pick { cursor:pointer; }
   .legend .cell.sel { outline:2px solid var(--accent); outline-offset:1px; }
-  .grid input.ot { width:52px; padding:3px; text-align:right; }
+  .grid input.ot { width:44px; padding:2px; text-align:right; }
+  .grid th.name, .grid td.name { min-width:110px; max-width:160px; overflow:hidden; text-overflow:ellipsis; }
+  /* Sağda sabit duran ay özeti: gün sütunları kaysa da her zaman görünür */
+  .grid .sum { position:sticky; right:0; z-index:1; background:#fff; padding:0; box-shadow:-3px 0 4px -2px rgba(0,0,0,.18); }
+  .grid th.sum { background:#f9fafb; z-index:3; }
+  .sumrow { display:flex; }
+  .sumrow > span { width:44px; padding:2px 3px; text-align:center; font-variant-numeric:tabular-nums; border-left:1px solid var(--line); font-size:12px; line-height:1.2; display:flex; align-items:center; justify-content:center; }
+  .sumrow > span:first-child { border-left:0; width:52px; }
+  th .sumrow > span { font-size:10.5px; font-weight:600; white-space:normal; word-break:break-word; }
+  td .sumrow > span { min-height:30px; }
   .legend span { margin-right:12px; display:inline-flex; align-items:center; gap:4px; font-size:12px; }
   .legend .cell { width:auto; height:auto; padding:2px 6px; cursor:default; }
   .total-row td { font-weight:700; background:#f9fafb; }
@@ -373,7 +382,7 @@ render.puantaj = () => {
   if (!emps.length) { $('#pGrid').innerHTML = '<tr><td class="empty">Bu ay için aktif personel yok.</td></tr>'; return; }
   let h = '<thead><tr><th class="name">Personel</th>';
   for (let d = 1; d <= n; d++) h += `<th class="${we.includes(dow(ym,d)) ? 'we' : ''}">${d}<br><span class="muted">${DAYN[dow(ym,d)]}</span></th>`;
-  h += '<th>Ek Fazla<br>Mesai (s)</th><th>Çalışılan</th><th>İzin</th><th>Rapor</th><th>Devamsız</th><th>Ücretsiz<br>İzin</th><th>Yarım<br>Gün</th><th>Eksik<br>Saat</th><th>Fazla<br>Saat</th><th>Kesilen<br>Gün</th></tr></thead><tbody>';
+  h += `<th class="sum"><div class="sumrow"><span title="Elle girilen ek fazla mesai saati">Ek Mesai (s)</span><span title="Çalışılan gün">Çalış. Gün</span><span title="Yıllık izin">İzin</span><span title="Raporlu">Rapor</span><span title="Devamsız">Devam-sız</span><span title="Ücretsiz izin">Ücr. İzin</span><span title="Yarım gün">Yarım Gün</span><span title="Eksik saat">Eksik Saat</span><span title="Fazla saat">Fazla Saat</span><span title="Maaştan kesilen gün">Kesil. Gün</span></div></th></tr></thead><tbody>`;
   for (const e of emps) {
     const a = att(ym, e.id), s = summarize(ym, e);
     h += `<tr><td class="name">${esc(e.name)}</td>`;
@@ -384,9 +393,9 @@ render.puantaj = () => {
       h += outside ? '<td style="background:#f9fafb"></td>'
         : `<td>${cellInput(e.id, d, c)}</td>`;
     }
-    h += `<td><input class="ot" type="number" min="0" step="0.5" data-ot="${e.id}" value="${db.overtime[ym]?.[e.id] || ''}"></td>
-      <td class="num">${fmtDay(s.worked)}</td><td class="num">${s.I || ''}</td><td class="num">${s.R || ''}</td><td class="num">${s.D || ''}</td><td class="num">${s.U || ''}</td><td class="num">${s.YG || ''}</td><td class="num">${s.missingH ? fmtDay(s.missingH) : ''}</td><td class="num">${s.extraH ? fmtDay(s.extraH) : ''}</td>
-      <td class="num" style="color:var(--danger)"><b>${fmtDay(deductionDays(ym, e, s).total) .replace(/^0$/, '')}</b></td></tr>`;
+    h += `<td class="sum"><div class="sumrow"><span><input class="ot" type="number" min="0" step="0.5" data-ot="${e.id}" value="${db.overtime[ym]?.[e.id] || ''}"></span>
+      <span>${fmtDay(s.worked)}</span><span>${s.I || ''}</span><span>${s.R || ''}</span><span>${s.D || ''}</span><span>${s.U || ''}</span><span>${s.YG || ''}</span><span>${s.missingH ? fmtDay(s.missingH) : ''}</span><span>${s.extraH ? fmtDay(s.extraH) : ''}</span>
+      <span style="color:var(--danger)"><b>${fmtDay(deductionDays(ym, e, s).total).replace(/^0$/, '')}</b></span></div></td></tr>`;
   }
   $('#pGrid').innerHTML = h + '</tbody>';
 };
