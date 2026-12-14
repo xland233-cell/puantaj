@@ -604,11 +604,12 @@ function bordroRows(ym) {
 }
 $('#bTable').addEventListener('change', ev => {
   const ym = $('#bMonth').value || thisMonth();
-  const cid = ev.target.dataset.cash;
-  if (cid) { // bu ayın elden (gayriresmi) tutarını elle değiştir; boş bırakılırsa hesaplanan tutara döner
-    db.cash ??= {}; db.cash[ym] ??= {};
+  const kind = ev.target.dataset.cash ? 'cash' : ev.target.dataset.bank ? 'bank' : null;
+  if (kind) { // bu ayın resmi (bank) veya elden (cash) tutarını elle değiştir; boş bırakılırsa hesaplanan tutara döner
+    const cid = ev.target.dataset[kind];
+    db[kind] ??= {}; db[kind][ym] ??= {};
     const v = ev.target.value.trim().replace(/\./g, '').replace(',', '.');
-    if (v === '') delete db.cash[ym][cid]; else db.cash[ym][cid] = Math.max(0, parseFloat(v) || 0);
+    if (v === '') delete db[kind][ym][cid]; else db[kind][ym][cid] = Math.max(0, parseFloat(v) || 0);
     save(); render.bordro(); return;
   }
   const id = ev.target.dataset.paid; if (!id) return;
@@ -638,13 +639,19 @@ function payroll(ym) {
     const otherNote = recs.filter(a => advKind(a) !== 'avans').map(a => ADV_TYPES[advKind(a)] + (a.note ? ': ' + a.note : '')).join(', ');
     const calcNet = gross - adv - other, pt = e.payType || 'resmi';
     // Resmi (bankadan) / gayriresmi (elden) ayrımı: karışıkta resmi tutar sabit, kesinti ve ekler elden kısma yansır
-    const official = pt === 'gayri' ? 0 : pt === 'karisik' ? Math.max(0, Math.min(calcNet, officialOf(e))) : calcNet;
-    // Maaş Hesabı'nda elle girilen elden tutar varsa o geçerli; ödenecek = resmi + elden
-    const cashSet = db.cash?.[ym]?.[e.id];
-    const informal = cashSet != null ? cashSet : calcNet - official, net = official + informal;
+    const calcOfficial = pt === 'gayri' ? 0 : pt === 'karisik' ? Math.max(0, Math.min(calcNet, officialOf(e))) : calcNet;
+    // Maaş Hesabı'nda elle girilen resmi / elden tutar varsa o geçerli. Ödenecek her zaman = resmi + elden
+    const bankSet = db.bank?.[ym]?.[e.id], cashSet = db.cash?.[ym]?.[e.id];
+    const official = bankSet != null ? bankSet : calcOfficial;
+    const calcInformal = Math.max(0, calcNet - official);
+    const informal = cashSet != null ? cashSet : calcInformal, net = official + informal;
     const paid = !!db.paid?.[ym]?.[e.id];
-    return { e, s, dd, paidDays, deductDays, attCut, base, otHours, otPay, holidayPay, gross, adv, other, otherNote, net, calcNet, pt, official, informal, cashSet: cashSet != null, paid, paidNet: paid ? net : 0 };
+    return { e, s, dd, paidDays, deductDays, attCut, base, otHours, otPay, holidayPay, gross, adv, other, otherNote, net, calcNet, pt, official, informal, calcOfficial, calcInformal, bankSet: bankSet != null, cashSet: cashSet != null, paid, paidNet: paid ? net : 0 };
   });
+}
+function moneyInput(kind, id, val, isSet, calc, what) {
+  const title = isSet ? `Elle girildi (hesaplanan: ${fmt(calc)}). Hesaplanana dönmek için silin.` : `Bu ayın ${what} tutarını değiştirmek için yazın`;
+  return `<input class="cash ${isSet ? 'set' : ''}" data-${kind}="${id}" value="${val || isSet ? fmtNum(val) : ''}" placeholder="0" title="${title}">`;
 }
 render.bordro = () => {
   const ym = $('#bMonth').value || thisMonth();
@@ -661,14 +668,15 @@ render.bordro = () => {
   const ddTitle = r => [r.dd.D && `Devamsız ${r.dd.D}`, r.dd.U && `Ücretsiz izin ${r.dd.U}`, r.dd.half && `Yarım gün ${fmtDay(r.dd.half)}`, r.dd.report && `Rapor ${r.dd.report}`, r.dd.sunday && `Hafta tatili ${r.dd.sunday}`, r.dd.missingH && `Eksik ${fmtDay(r.dd.missingH)} saat`].filter(Boolean).join(', ');
   const paidTitle = r => r.paid ? 'Yatırıldı: ' + fmtDate(db.paid[ym][r.e.id]) + ' (kaldırmak için tıklayın)' : 'Maaş yatırıldı olarak işaretle';
   $('#bTable').innerHTML = `<thead><tr><th title="Maaş yatırıldı">Yattı</th><th>Personel</th><th class="num">Aylık Maaş</th><th class="num">Ödenen Gün</th><th>Kesilen Gün</th><th class="num">Devamsızlık Kesintisi</th>
-    <th class="num">Fazla Mesai</th><th class="num">Resmi Tatil Ek</th><th class="num">Toplam Hakediş</th><th class="num">Avans</th><th class="num">Diğer Kesinti</th><th class="num">Ödenecek</th><th class="num">Resmi (Banka)</th><th class="num">Gayriresmi (Elden)</th></tr></thead><tbody>` +
+    <th class="num">Fazla Mesai</th><th class="num">Resmi Tatil Ek</th><th class="num">Toplam Hakediş</th><th class="num">Avans</th><th class="num">Diğer Kesinti</th><th class="num">Resmi (Banka)</th><th class="num">Gayriresmi (Elden)</th><th class="num">Ödenecek<br><span class="muted">(Resmi + Elden)</span></th></tr></thead><tbody>` +
     rows.map(r => `<tr class="${r.paid ? 'paid' : ''}"><td class="chk noprint-ok"><input type="checkbox" data-paid="${r.e.id}" ${r.paid ? 'checked' : ''} title="${paidTitle(r)}"></td><td>${esc(r.e.name)}${payTag(r.e)}</td><td class="num" title="Günlük ücret ${fmt(r.e.salary / 30)}">${fmt(r.e.salary)}</td><td class="num">${fmtDay(r.paidDays)}</td><td>${r.deductDays ? `<b>${fmtDay(r.deductDays)}</b><span class="why">${ddTitle(r)}</span>` : ''}</td>
       <td class="num" style="color:var(--danger)">${r.attCut ? '-' + fmt(r.attCut) : ''}</td>
       <td class="num">${r.otPay ? `${fmt(r.otPay)} <span class="muted">(${fmtDay(r.otHours)} s)</span>` : ''}</td><td class="num">${r.holidayPay ? fmt(r.holidayPay) : ''}</td>
-      <td class="num">${fmt(r.gross)}</td><td class="num">${r.adv ? '-' + fmt(r.adv) : ''}</td><td class="num" title="${esc(r.otherNote)}">${r.other ? '-' + fmt(r.other) : ''}</td><td class="num"><b>${fmt(r.net)} ₺</b></td>
-      <td class="num">${r.official ? fmt(r.official) : ''}</td><td class="num"><input class="cash ${r.cashSet ? 'set' : ''}" data-cash="${r.e.id}" value="${r.informal || r.cashSet ? fmtNum(r.informal) : ''}" placeholder="0" title="${r.cashSet ? 'Elle girildi (hesaplanan: ' + fmt(r.calcNet - r.official) + '). Hesaplanana dönmek için silin.' : 'Bu ayın elden ödenecek tutarını değiştirmek için yazın'}"></td></tr>`).join('') +
+      <td class="num">${fmt(r.gross)}</td><td class="num">${r.adv ? '-' + fmt(r.adv) : ''}</td><td class="num" title="${esc(r.otherNote)}">${r.other ? '-' + fmt(r.other) : ''}</td>
+      <td class="num">${moneyInput('bank', r.e.id, r.official, r.bankSet, r.calcOfficial, 'resmi (bankaya yatacak)')}</td><td class="num">${moneyInput('cash', r.e.id, r.informal, r.cashSet, r.calcInformal, 'elden ödenecek')}</td>
+      <td class="num"><b>${fmt(r.net)} ₺</b></td></tr>`).join('') +
     `<tr class="total-row"><td></td><td>Toplam</td><td></td><td></td><td>${fmtDay(T('deductDays'))}</td><td class="num">${fmt(T('attCut'))}</td><td class="num">${fmt(T('otPay'))}</td>
-      <td class="num">${fmt(T('holidayPay'))}</td><td class="num">${fmt(T('gross'))}</td><td class="num">${fmt(T('adv'))}</td><td class="num">${fmt(T('other'))}</td><td class="num">${fmt(T('net'))} ₺</td><td class="num">${fmt(T('official'))}</td><td class="num">${fmt(T('informal'))}</td></tr></tbody>`;
+      <td class="num">${fmt(T('holidayPay'))}</td><td class="num">${fmt(T('gross'))}</td><td class="num">${fmt(T('adv'))}</td><td class="num">${fmt(T('other'))}</td><td class="num">${fmt(T('official'))}</td><td class="num">${fmt(T('informal'))}</td><td class="num">${fmt(T('net'))} ₺</td></tr></tbody>`;
 };
 $('#bCsv').onclick = () => {
   const ym = $('#bMonth').value, rows = bordroRows(ym);
