@@ -1,7 +1,7 @@
 {
   "name": "puantaj",
   "productName": "Puantaj ve Maaş Takip",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Puantaj ve maaş takip programı",
   "author": "OKAN",
   "license": "UNLICENSED",
@@ -18,8 +18,14 @@
   "build": {
     "appId": "tr.puantaj.masaustu",
     "productName": "Puantaj ve Maaş Takip",
-    "files": ["index.html", "desktop/**/*", "package.json"],
-    "directories": { "output": "dist" },
+    "files": [
+      "index.html",
+      "desktop/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
     "win": {
       "icon": "desktop/icon.png",
       "artifactName": "Puantaj-${version}-${target}.${ext}"
@@ -35,6 +41,15 @@
     },
     "portable": {
       "artifactName": "Puantaj-Tasinabilir-${version}.${ext}"
-    }
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/xland233-cell/puantaj/releases/download/masaustu"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

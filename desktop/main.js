@@ -3,6 +3,7 @@
 const { app, BrowserWindow, ipcMain, shell, Menu, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { autoUpdater } = require('electron-updater');
 
 const DATA_DIR = path.join(app.getPath('documents'), 'Puantaj Verileri');
 const DATA_FILE = path.join(DATA_DIR, 'veriler.json');
@@ -79,6 +80,40 @@ function createWindow() {
   });
 }
 
+// Otomatik güncelleme: açılışta ve her 4 saatte bir yeni sürüm var mı bakar, arka planda indirir.
+// İndirilince kullanıcıya sorar; "Sonra" derse program kapanırken kurulur. Taşınabilir sürümde çalışmaz.
+let updateReady = false;
+function setupAutoUpdate() {
+  if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('error', err => console.error('Güncelleme hatası', err));
+  autoUpdater.on('update-downloaded', info => {
+    if (updateReady) return;
+    updateReady = true;
+    dialog.showMessageBox(win, {
+      type: 'info', title: 'Güncelleme hazır',
+      message: `Yeni sürüm (${info.version}) indirildi.`,
+      detail: 'Şimdi yeniden başlatıp güncelleyebilirsiniz. "Sonra" derseniz program kapanırken otomatik kurulur. Verileriniz korunur.',
+      buttons: ['Şimdi yeniden başlat', 'Sonra'], defaultId: 0, cancelId: 1,
+    }).then(r => { if (r.response === 0) autoUpdater.quitAndInstall(true, true); });
+  });
+  const check = () => autoUpdater.checkForUpdates().catch(err => console.error('Güncelleme denetlenemedi', err));
+  check();
+  setInterval(check, 4 * 60 * 60 * 1000);
+}
+
+function manualUpdateCheck() {
+  if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) {
+    return dialog.showMessageBox(win, { type: 'info', title: 'Güncelleme', message: 'Taşınabilir sürüm otomatik güncellenmez. Kurulum sürümünü kullanın.' });
+  }
+  autoUpdater.checkForUpdates().then(r => {
+    const v = r && r.updateInfo && r.updateInfo.version;
+    if (!v || v === app.getVersion()) dialog.showMessageBox(win, { type: 'info', title: 'Güncelleme', message: `En güncel sürümü kullanıyorsunuz (${app.getVersion()}).` });
+    else dialog.showMessageBox(win, { type: 'info', title: 'Güncelleme', message: `Yeni sürüm (${v}) indiriliyor. Hazır olunca haber verilecek.` });
+  }).catch(err => dialog.showMessageBox(win, { type: 'warning', title: 'Güncelleme', message: 'Güncelleme denetlenemedi.', detail: String(err && err.message || err) }));
+}
+
 function buildMenu() {
   const template = [
     { label: 'Dosya', submenu: [
@@ -96,6 +131,8 @@ function buildMenu() {
       { label: 'Tam ekran', role: 'togglefullscreen' },
     ] },
     { label: 'Yardım', submenu: [
+      { label: 'Güncellemeleri denetle', click: manualUpdateCheck },
+      { type: 'separator' },
       { label: 'Hakkında', click: () => dialog.showMessageBox(win, {
         type: 'info', title: 'Hakkında',
         message: 'Puantaj ve Maaş Takip',
@@ -117,6 +154,7 @@ if (!app.requestSingleInstanceLock()) {
     try { dailyBackup(); } catch (e) { console.error('Yedek alınamadı', e); }
     buildMenu();
     createWindow();
+    setupAutoUpdate();
   });
   app.on('window-all-closed', () => app.quit());
 }

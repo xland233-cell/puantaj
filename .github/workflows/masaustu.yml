@@ -25,14 +25,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Puantaj-Windows
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/latest.yml
+            dist/*.blockmap
       - name: İndirme sayfasını güncelle (Releases)
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete masaustu --yes --cleanup-tag || true
-          gh release create masaustu dist/*.exe \
+          gh release create masaustu dist/*.exe dist/latest.yml dist/*.blockmap \
             --target "${{ github.sha }}" \
             --title "Puantaj ve Maaş Takip - Windows" \
             --notes "Kurulum için Puantaj-Kurulum-...exe dosyasını indirip çift tıklayın. Kurmadan kullanmak için Puantaj-Tasinabilir-...exe dosyasını indirin."
