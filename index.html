@@ -46,6 +46,9 @@
   .c-D { background:#fee2e2; color:#991b1b; }
   .c-T { background:#ede9fe; color:#5b21b6; }
   .c-RT { background:#c7d2fe; color:#312e81; font-size:10px; }
+  .c-YG { background:#ffedd5; color:#9a3412; font-size:10px; }
+  .legend .cell.pick { cursor:pointer; }
+  .legend .cell.sel { outline:2px solid var(--accent); outline-offset:1px; }
   .grid input.ot { width:52px; padding:3px; text-align:right; }
   .legend span { margin-right:12px; display:inline-flex; align-items:center; gap:4px; font-size:12px; }
   .legend .cell { width:auto; height:auto; padding:2px 6px; cursor:default; }
@@ -65,7 +68,7 @@
   <nav id="nav">
     <button data-tab="personel" class="active">Personel</button>
     <button data-tab="puantaj">Puantaj</button>
-    <button data-tab="avans">Avanslar</button>
+    <button data-tab="avans">Avans / Kesinti</button>
     <button data-tab="bordro">Maaş Hesabı</button>
     <button data-tab="izin">Yıllık İzin</button>
     <button data-tab="ayarlar">Ayarlar / Yedek</button>
@@ -107,8 +110,9 @@
       <button class="btn sec" id="pClear">Ayı temizle</button>
       <button class="btn sec" onclick="window.print()">Yazdır</button>
     </div>
-    <p class="muted">Hücreye tıklayarak durumu değiştirin (sırayla döner). Sağ tık ile hücreyi boşaltın. Boş hücre "çalıştı" sayılır.</p>
+    <p class="muted">Aşağıdan bir durum kodu seçip hücrelere tıklayarak işaretleyin (seçili kod yoksa tıklama kodları sırayla döndürür). Sağ tık hücreyi boşaltır. Boş hücre "çalıştı" sayılır. <b>D</b> devamsız, <b>Ü</b> ücretsiz izin ve <b>YG</b> yarım gün maaştan otomatik düşülür.</p>
     <div class="legend" id="legend"></div>
+    <p class="muted" id="brushInfo"></p>
   </div>
   <div class="card">
     <h2 id="pTitle">Puantaj</h2>
@@ -119,11 +123,13 @@
 <!-- AVANS -->
 <section id="tab-avans" class="hidden">
   <div class="card noprint">
-    <h2>Avans Ver</h2>
+    <h2>Avans / Kesinti Ekle</h2>
     <form id="advForm" class="row">
       <label>Personel<select id="advEmp" required></select></label>
+      <label>Tür<select id="advType"><option value="avans">Avans</option><option value="ceza">Ceza</option><option value="borc">Borç / Taksit</option><option value="diger">Diğer kesinti</option></select></label>
       <label>Tarih<input type="date" id="advDate" required></label>
-      <label>Tutar (₺)<input type="number" id="advAmount" min="0" step="0.01" required style="width:130px"></label>
+      <label>Kesinti şekli<select id="advUnit"><option value="tl">Tutar (₺)</option><option value="gun">Gün (yevmiye)</option></select></label>
+      <label id="advAmountLbl">Tutar (₺)<input type="number" id="advAmount" min="0" step="0.01" required style="width:130px"></label>
       <label>Hangi ayın maaşından düşülsün<input type="month" id="advMonth" required></label>
       <label>Açıklama<input id="advNote" style="min-width:200px"></label>
       <button class="btn" type="submit">Ekle</button>
@@ -133,6 +139,7 @@
     <div class="row noprint" style="margin-bottom:10px">
       <label>Filtre: Ay<input type="month" id="advFilterMonth"></label>
       <label>Personel<select id="advFilterEmp"></select></label>
+      <label>Tür<select id="advFilterType"><option value="">Tümü</option><option value="avans">Avans</option><option value="ceza">Ceza</option><option value="borc">Borç / Taksit</option><option value="diger">Diğer kesinti</option></select></label>
     </div>
     <div class="scroll"><table id="advTable"></table></div>
   </div>
@@ -146,7 +153,7 @@
       <button class="btn sec" id="bCsv">Excel (CSV) indir</button>
       <button class="btn sec" onclick="window.print()">Yazdır</button>
     </div>
-    <p class="muted">Ücret 30 gün üzerinden hesaplanır. Saatlik ücret = aylık maaş ÷ <span id="bHours"></span> saat. Fazla mesai saatlik ücretin <span id="bOt"></span> katı ile ödenir. Resmi tatilde çalışılan her gün için 1 günlük ücret ilave edilir.</p>
+    <p class="muted">Ücret 30 gün üzerinden hesaplanır. Saatlik ücret = aylık maaş ÷ <span id="bHours"></span> saat. Fazla mesai saatlik ücretin <span id="bOt"></span> katı ile ödenir. Resmi tatilde çalışılan her gün için 1 günlük ücret ilave edilir. Devamsız (D), ücretsiz izin (Ü) günleri tam, yarım gün (YG) yarım yevmiye olarak düşülür<span id="bSunday"></span>.</p>
   </div>
   <div class="card">
     <h2 id="bTitle">Maaş Hesabı</h2>
@@ -171,10 +178,11 @@
       <label>Aylık çalışma saati<input type="number" id="sHours" min="1" step="0.5" style="width:120px"></label>
       <label>Fazla mesai çarpanı<input type="number" id="sOt" min="1" step="0.05" style="width:120px"></label>
       <label>Raporlu günler maaştan düşülsün mü?<select id="sReport"><option value="1">Evet (SGK öder)</option><option value="0">Hayır</option></select></label>
+      <label>Devamsızlıkta hafta tatili ücreti de kesilsin mi?<select id="sSunday" title="Hafta tatilinden önceki 6 gün içinde devamsız (D) günü olan çalışanın o hafta tatili (H) ücreti de kesilir"><option value="0">Hayır</option><option value="1">Evet</option></select></label>
       <label>Hafta tatili (H) işaretlenecek gün<select id="sWeekend"><option value="0">Pazar</option><option value="6,0">Cumartesi + Pazar</option><option value="">Yok</option></select></label>
       <button class="btn" type="submit">Kaydet</button>
     </form>
-    <p class="muted">Varsayılanlar: 225 saat/ay (haftalık 45 saat), fazla mesai %50 zamlı (1,5 kat).</p>
+    <p class="muted">Varsayılanlar: 225 saat/ay (haftalık 45 saat), fazla mesai %50 zamlı (1,5 kat), hafta tatili kesintisi kapalı. Hafta tatili kesintisi açıksa: H gününden önceki 6 gün içinde en az bir devamsız (D) günü varsa o H günü de maaştan düşülür.</p>
   </div>
   <div class="card">
     <h2>Yedekleme</h2>
@@ -201,8 +209,10 @@ const CODES = {
   R:  { label:'R',  name:'Raporlu' },
   U:  { label:'Ü',  name:'Ücretsiz izin' },
   D:  { label:'D',  name:'Devamsız' },
+  YG: { label:'YG', name:'Yarım gün (½ gün kesilir)' },
 };
-const CYCLE = ['C','H','I','R','U','D','T','RT'];
+const CYCLE = ['C','H','I','R','U','D','YG','T','RT'];
+const ADV_TYPES = { avans:'Avans', ceza:'Ceza', borc:'Borç / Taksit', diger:'Diğer kesinti' };
 
 let db = load();
 function load() {
@@ -213,7 +223,7 @@ function load() {
   return defaults();
 }
 function defaults() {
-  return { employees: [], attendance: {}, overtime: {}, advances: [], settings: { monthlyHours:225, otRate:1.5, deductReport:true, weekend:'0' } };
+  return { employees: [], attendance: {}, overtime: {}, advances: [], settings: { monthlyHours:225, otRate:1.5, deductReport:true, weekend:'0', deductSunday:false } };
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
@@ -222,6 +232,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7
 const $ = s => document.querySelector(s);
 const fmt = n => (Math.round(n*100)/100).toLocaleString('tr-TR', { minimumFractionDigits:2, maximumFractionDigits:2 });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDay = n => String(Math.round(n*100)/100).replace('.', ',');
 const fmtDate = s => s ? s.split('-').reverse().join('.') : '';
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const thisMonth = () => today().slice(0,7);
@@ -305,7 +316,16 @@ window.delEmp = id => {
 // ---------- Puantaj ----------
 $('#pMonth').value = thisMonth();
 $('#pMonth').onchange = () => render.puantaj();
-$('#legend').innerHTML = Object.entries(CODES).map(([k,c]) => `<span><span class="cell c-${k}">${c.label}</span>${c.name}</span>`).join('');
+let brush = null; // seçili durum kodu (fırça)
+function drawLegend() {
+  $('#legend').innerHTML = Object.entries(CODES).map(([k,c]) => `<span><span class="cell pick c-${k} ${brush === k ? 'sel' : ''}" data-code="${k}" title="Seç: hücrelere ${c.name} olarak işaretle">${c.label}</span>${c.name}</span>`).join('');
+  $('#brushInfo').innerHTML = brush ? `Seçili kod: <b>${CODES[brush].label}</b> – ${CODES[brush].name}. Seçimi kaldırmak için koda tekrar tıklayın.` : '';
+}
+$('#legend').addEventListener('click', ev => {
+  const c = ev.target.closest('[data-code]'); if (!c) return;
+  brush = brush === c.dataset.code ? null : c.dataset.code; drawLegend();
+});
+drawLegend();
 function att(ym, id) { db.attendance[ym] ??= {}; return db.attendance[ym][id] ??= {}; }
 function weekendDays() { return db.settings.weekend === '' ? [] : db.settings.weekend.split(',').map(Number); }
 
@@ -317,7 +337,7 @@ render.puantaj = () => {
   if (!emps.length) { $('#pGrid').innerHTML = '<tr><td class="empty">Bu ay için aktif personel yok.</td></tr>'; return; }
   let h = '<thead><tr><th class="name">Personel</th>';
   for (let d = 1; d <= n; d++) h += `<th class="${we.includes(dow(ym,d)) ? 'we' : ''}">${d}<br><span class="muted">${DAYN[dow(ym,d)]}</span></th>`;
-  h += '<th>Fazla<br>Mesai (s)</th><th>Çalışılan</th><th>İzin</th><th>Rapor</th><th>Ücretsiz/<br>Devamsız</th></tr></thead><tbody>';
+  h += '<th>Fazla<br>Mesai (s)</th><th>Çalışılan</th><th>İzin</th><th>Rapor</th><th>Devamsız</th><th>Ücretsiz<br>İzin</th><th>Yarım<br>Gün</th><th>Kesilen<br>Gün</th></tr></thead><tbody>';
   for (const e of emps) {
     const a = att(ym, e.id), s = summarize(ym, e);
     h += `<tr><td class="name">${esc(e.name)}</td>`;
@@ -329,15 +349,16 @@ render.puantaj = () => {
         : `<td><button class="cell ${c ? 'c-'+c : ''}" data-e="${e.id}" data-d="${d}" title="${c ? CODES[c].name : 'Boş (çalıştı sayılır)'}">${c ? CODES[c].label : '·'}</button></td>`;
     }
     h += `<td><input class="ot" type="number" min="0" step="0.5" data-ot="${e.id}" value="${db.overtime[ym]?.[e.id] || ''}"></td>
-      <td class="num">${s.worked}</td><td class="num">${s.I}</td><td class="num">${s.R}</td><td class="num">${s.U + s.D}</td></tr>`;
+      <td class="num">${fmtDay(s.worked)}</td><td class="num">${s.I || ''}</td><td class="num">${s.R || ''}</td><td class="num">${s.D || ''}</td><td class="num">${s.U || ''}</td><td class="num">${s.YG || ''}</td>
+      <td class="num" style="color:var(--danger)"><b>${fmtDay(deductionDays(ym, e, s).total) .replace(/^0$/, '')}</b></td></tr>`;
   }
   $('#pGrid').innerHTML = h + '</tbody>';
 };
 $('#pGrid').addEventListener('click', ev => {
   const b = ev.target.closest('.cell'); if (!b) return;
   const ym = $('#pMonth').value, a = att(ym, b.dataset.e), d = b.dataset.d;
-  const i = CYCLE.indexOf(a[d]);
-  a[d] = CYCLE[(i + 1) % CYCLE.length];
+  if (brush) a[d] = brush;
+  else { const i = CYCLE.indexOf(a[d]); a[d] = CYCLE[(i + 1) % CYCLE.length]; }
   save(); render.puantaj();
 });
 $('#pGrid').addEventListener('contextmenu', ev => {
@@ -369,14 +390,43 @@ $('#pClear').onclick = () => {
 // Ay içi özet: gün sayıları (çalışma dışı günler hariç)
 function summarize(ym, e) {
   const n = daysInMonth(ym), a = db.attendance[ym]?.[e.id] || {};
-  const s = { C:0, H:0, T:0, RT:0, I:0, R:0, U:0, D:0, outside:0 };
+  const s = { C:0, H:0, T:0, RT:0, I:0, R:0, U:0, D:0, YG:0, outside:0 };
   for (let d = 1; d <= n; d++) {
     const date = `${ym}-${String(d).padStart(2,'0')}`;
     if (date < e.start || (e.end && date > e.end)) { s.outside++; continue; }
     s[a[d] || 'C']++;
   }
-  s.worked = s.C + s.RT;
+  s.worked = s.C + s.RT + s.YG * 0.5;
   return s;
+}
+// Belirli bir tarihin puantaj kodu (ay sınırını aşabilir)
+function codeOn(e, date) {
+  const ds = date.toISOString().slice(0,10);
+  if (ds < e.start || (e.end && ds > e.end)) return null;
+  return db.attendance[ds.slice(0,7)]?.[e.id]?.[date.getUTCDate()] || 'C';
+}
+// Hafta tatili kesintisi: H gününden önceki 6 günde devamsızlık (D) varsa o H günü de kesilir
+function sundayDeductions(ym, e) {
+  if (!db.settings.deductSunday) return 0;
+  const n = daysInMonth(ym), a = db.attendance[ym]?.[e.id] || {};
+  const [y, m] = ym.split('-').map(Number);
+  let cnt = 0;
+  for (let d = 1; d <= n; d++) {
+    if (a[d] !== 'H') continue;
+    const date = `${ym}-${String(d).padStart(2,'0')}`;
+    if (date < e.start || (e.end && date > e.end)) continue;
+    for (let k = 1; k <= 6; k++) {
+      if (codeOn(e, new Date(Date.UTC(y, m-1, d - k))) === 'D') { cnt++; break; }
+    }
+  }
+  return cnt;
+}
+// Maaştan düşülecek gün sayıları
+function deductionDays(ym, e, s = summarize(ym, e)) {
+  const report = db.settings.deductReport ? s.R : 0;
+  const half = s.YG * 0.5;
+  const sunday = sundayDeductions(ym, e);
+  return { D: s.D, U: s.U, report, half, sunday, total: s.D + s.U + report + half + sunday };
 }
 
 // ---------- Avans ----------
@@ -385,29 +435,41 @@ function empOptions(sel, withAll) {
 }
 $('#advDate').value = today(); $('#advMonth').value = thisMonth();
 $('#advDate').onchange = () => { $('#advMonth').value = $('#advDate').value.slice(0,7); };
-$('#advFilterMonth').onchange = $('#advFilterEmp').onchange = () => drawAdv();
+$('#advFilterMonth').onchange = $('#advFilterEmp').onchange = $('#advFilterType').onchange = () => drawAdv();
+$('#advUnit').onchange = () => {
+  const gun = $('#advUnit').value === 'gun';
+  $('#advAmountLbl').firstChild.textContent = gun ? 'Gün sayısı' : 'Tutar (₺)';
+  $('#advAmount').step = gun ? '0.5' : '0.01';
+};
+// Kayıt tutarı: gün cinsinden kesintide personelin günlük ücreti × gün
+const advAmount = a => a.days != null ? (empById(a.empId)?.salary || 0) / 30 * a.days : a.amount;
+const advKind = a => a.type || 'avans';
 render.avans = () => {
   const keepE = $('#advFilterEmp').value;
   empOptions($('#advEmp')); empOptions($('#advFilterEmp'), true); $('#advFilterEmp').value = keepE;
   drawAdv();
 };
 function drawAdv() {
-  const fm = $('#advFilterMonth').value, fe = $('#advFilterEmp').value;
-  const list = db.advances.filter(a => (!fm || a.month === fm) && (!fe || a.empId === fe)).sort((a,b) => b.date.localeCompare(a.date));
-  const total = list.reduce((t,a) => t + a.amount, 0);
-  $('#advTable').innerHTML = list.length ? `<thead><tr><th>Tarih</th><th>Personel</th><th class="num">Tutar</th><th>Düşülecek Ay</th><th>Açıklama</th><th class="noprint"></th></tr></thead><tbody>` +
-    list.map(a => `<tr><td>${fmtDate(a.date)}</td><td>${esc(empById(a.empId)?.name)}</td><td class="num">${fmt(a.amount)} ₺</td><td>${monthName(a.month)}</td><td>${esc(a.note)}</td>
+  const fm = $('#advFilterMonth').value, fe = $('#advFilterEmp').value, ft = $('#advFilterType').value;
+  const list = db.advances.filter(a => (!fm || a.month === fm) && (!fe || a.empId === fe) && (!ft || advKind(a) === ft)).sort((a,b) => b.date.localeCompare(a.date));
+  const total = list.reduce((t,a) => t + advAmount(a), 0);
+  $('#advTable').innerHTML = list.length ? `<thead><tr><th>Tarih</th><th>Personel</th><th>Tür</th><th class="num">Tutar</th><th>Düşülecek Ay</th><th>Açıklama</th><th class="noprint"></th></tr></thead><tbody>` +
+    list.map(a => `<tr><td>${fmtDate(a.date)}</td><td>${esc(empById(a.empId)?.name)}</td><td><span class="pill">${ADV_TYPES[advKind(a)]}</span></td>
+      <td class="num">${fmt(advAmount(a))} ₺${a.days != null ? ` <span class="muted">(${fmtDay(a.days)} gün)</span>` : ''}</td><td>${monthName(a.month)}</td><td>${esc(a.note)}</td>
       <td class="noprint"><button class="btn del" onclick="delAdv('${a.id}')">Sil</button></td></tr>`).join('') +
-    `<tr class="total-row"><td colspan="2">Toplam</td><td class="num">${fmt(total)} ₺</td><td colspan="3"></td></tr></tbody>`
-    : '<tr><td class="empty">Kayıtlı avans yok.</td></tr>';
+    `<tr class="total-row"><td colspan="3">Toplam</td><td class="num">${fmt(total)} ₺</td><td colspan="3"></td></tr></tbody>`
+    : '<tr><td class="empty">Kayıtlı avans veya kesinti yok.</td></tr>';
 }
 $('#advForm').onsubmit = ev => {
   ev.preventDefault();
   if (!$('#advEmp').value) return alert('Önce personel ekleyin.');
-  db.advances.push({ id: uid(), empId: $('#advEmp').value, date: $('#advDate').value, amount: parseFloat($('#advAmount').value) || 0, month: $('#advMonth').value, note: $('#advNote').value.trim() });
+  const v = parseFloat($('#advAmount').value) || 0, gun = $('#advUnit').value === 'gun';
+  const rec = { id: uid(), empId: $('#advEmp').value, type: $('#advType').value, date: $('#advDate').value, month: $('#advMonth').value, note: $('#advNote').value.trim() };
+  if (gun) rec.days = v; else rec.amount = v;
+  db.advances.push(rec);
   save(); $('#advAmount').value = ''; $('#advNote').value = ''; drawAdv();
 };
-window.delAdv = id => { if (!confirm('Avans kaydı silinsin mi?')) return; db.advances = db.advances.filter(a => a.id !== id); save(); drawAdv(); };
+window.delAdv = id => { if (!confirm('Kayıt silinsin mi?')) return; db.advances = db.advances.filter(a => a.id !== id); save(); drawAdv(); };
 
 // ---------- Bordro ----------
 $('#bMonth').value = thisMonth();
@@ -419,38 +481,45 @@ function payroll(ym) {
     const daily = e.salary / 30, hourly = e.salary / st.monthlyHours;
     // Ay 30 gün kabul edilir; işe giriş/çıkış ayında yalnızca çalışılan takvim günleri ödenir
     const n = daysInMonth(ym);
-    const deductDays = s.U + s.D + (st.deductReport ? s.R : 0);
+    const dd = deductionDays(ym, e, s), deductDays = dd.total;
     const baseDays = s.outside ? Math.max(0, n - s.outside) : 30;
     const paidDays = Math.max(0, baseDays - deductDays);
     const base = daily * paidDays;
+    const attCut = daily * Math.min(deductDays, baseDays); // devamsızlık kesintisi (₺)
     const otHours = db.overtime[ym]?.[e.id] || 0;
     const otPay = otHours * hourly * st.otRate;
     const holidayPay = s.RT * daily;
     const gross = base + otPay + holidayPay;
-    const adv = db.advances.filter(a => a.empId === e.id && a.month === ym).reduce((t,a) => t + a.amount, 0);
-    return { e, s, paidDays, deductDays, base, otHours, otPay, holidayPay, gross, adv, net: gross - adv };
+    const recs = db.advances.filter(a => a.empId === e.id && a.month === ym);
+    const adv = recs.filter(a => advKind(a) === 'avans').reduce((t,a) => t + advAmount(a), 0);
+    const other = recs.filter(a => advKind(a) !== 'avans').reduce((t,a) => t + advAmount(a), 0);
+    const otherNote = recs.filter(a => advKind(a) !== 'avans').map(a => ADV_TYPES[advKind(a)] + (a.note ? ': ' + a.note : '')).join(', ');
+    return { e, s, dd, paidDays, deductDays, attCut, base, otHours, otPay, holidayPay, gross, adv, other, otherNote, net: gross - adv - other };
   });
 }
 render.bordro = () => {
   const ym = $('#bMonth').value || thisMonth();
+  $('#bSunday').textContent = db.settings.deductSunday ? '; devamsızlık olan haftanın hafta tatili (H) de kesilir' : '';
   $('#bHours').textContent = db.settings.monthlyHours; $('#bOt').textContent = String(db.settings.otRate).replace('.', ',');
   $('#bTitle').textContent = 'Maaş Hesabı – ' + monthName(ym);
   const rows = payroll(ym);
   if (!rows.length) { $('#bTable').innerHTML = '<tr><td class="empty">Bu ay için aktif personel yok.</td></tr>'; return; }
   const T = k => rows.reduce((t,r) => t + r[k], 0);
-  $('#bTable').innerHTML = `<thead><tr><th>Personel</th><th class="num">Aylık Maaş</th><th class="num">Ödenen Gün</th><th class="num">Kesinti Gün</th><th class="num">Gün Ücreti</th>
-    <th class="num">Mesai (s)</th><th class="num">Mesai Ücreti</th><th class="num">Resmi Tatil Ek</th><th class="num">Toplam Hakediş</th><th class="num">Avans</th><th class="num">Ödenecek</th></tr></thead><tbody>` +
-    rows.map(r => `<tr><td>${esc(r.e.name)}</td><td class="num">${fmt(r.e.salary)}</td><td class="num">${r.paidDays}</td><td class="num">${r.deductDays || ''}</td>
+  const ddTitle = r => [r.dd.D && `Devamsız ${r.dd.D}`, r.dd.U && `Ücretsiz izin ${r.dd.U}`, r.dd.half && `Yarım gün ${fmtDay(r.dd.half)}`, r.dd.report && `Rapor ${r.dd.report}`, r.dd.sunday && `Hafta tatili ${r.dd.sunday}`].filter(Boolean).join(', ');
+  $('#bTable').innerHTML = `<thead><tr><th>Personel</th><th class="num">Aylık Maaş</th><th class="num">Günlük Ücret</th><th class="num">Ödenen Gün</th><th class="num">Kesilen Gün</th><th>Kesinti Nedeni</th><th class="num">Devamsızlık Kesintisi</th><th class="num">Gün Ücreti</th>
+    <th class="num">Mesai (s)</th><th class="num">Mesai Ücreti</th><th class="num">Resmi Tatil Ek</th><th class="num">Toplam Hakediş</th><th class="num">Avans</th><th class="num">Diğer Kesinti</th><th class="num">Ödenecek</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${esc(r.e.name)}</td><td class="num">${fmt(r.e.salary)}</td><td class="num">${fmt(r.e.salary / 30)}</td><td class="num">${fmtDay(r.paidDays)}</td><td class="num">${r.deductDays ? fmtDay(r.deductDays) : ''}</td>
+      <td class="muted">${ddTitle(r)}</td><td class="num" style="color:var(--danger)">${r.attCut ? '-' + fmt(r.attCut) : ''}</td>
       <td class="num">${fmt(r.base)}</td><td class="num">${r.otHours || ''}</td><td class="num">${r.otPay ? fmt(r.otPay) : ''}</td><td class="num">${r.holidayPay ? fmt(r.holidayPay) : ''}</td>
-      <td class="num">${fmt(r.gross)}</td><td class="num">${r.adv ? '-' + fmt(r.adv) : ''}</td><td class="num"><b>${fmt(r.net)} ₺</b></td></tr>`).join('') +
-    `<tr class="total-row"><td>Toplam</td><td></td><td></td><td></td><td class="num">${fmt(T('base'))}</td><td class="num">${T('otHours') || ''}</td><td class="num">${fmt(T('otPay'))}</td>
-      <td class="num">${fmt(T('holidayPay'))}</td><td class="num">${fmt(T('gross'))}</td><td class="num">${fmt(T('adv'))}</td><td class="num">${fmt(T('net'))} ₺</td></tr></tbody>`;
+      <td class="num">${fmt(r.gross)}</td><td class="num">${r.adv ? '-' + fmt(r.adv) : ''}</td><td class="num" title="${esc(r.otherNote)}">${r.other ? '-' + fmt(r.other) : ''}</td><td class="num"><b>${fmt(r.net)} ₺</b></td></tr>`).join('') +
+    `<tr class="total-row"><td>Toplam</td><td></td><td></td><td></td><td class="num">${fmtDay(T('deductDays'))}</td><td></td><td class="num">${fmt(T('attCut'))}</td><td class="num">${fmt(T('base'))}</td><td class="num">${T('otHours') || ''}</td><td class="num">${fmt(T('otPay'))}</td>
+      <td class="num">${fmt(T('holidayPay'))}</td><td class="num">${fmt(T('gross'))}</td><td class="num">${fmt(T('adv'))}</td><td class="num">${fmt(T('other'))}</td><td class="num">${fmt(T('net'))} ₺</td></tr></tbody>`;
 };
 $('#bCsv').onclick = () => {
   const ym = $('#bMonth').value, rows = payroll(ym);
   const n = x => (Math.round(x*100)/100).toString().replace('.', ',');
-  const lines = [['Personel','Aylık Maaş','Ödenen Gün','Kesinti Gün','Gün Ücreti','Mesai Saat','Mesai Ücreti','Resmi Tatil Ek','Toplam Hakediş','Avans','Ödenecek']]
-    .concat(rows.map(r => [r.e.name, n(r.e.salary), r.paidDays, r.deductDays, n(r.base), n(r.otHours), n(r.otPay), n(r.holidayPay), n(r.gross), n(r.adv), n(r.net)]));
+  const lines = [['Personel','Aylık Maaş','Günlük Ücret','Ödenen Gün','Devamsız','Ücretsiz İzin','Yarım Gün','Rapor (kesilen)','Hafta Tatili (kesilen)','Toplam Kesilen Gün','Devamsızlık Kesintisi','Gün Ücreti','Mesai Saat','Mesai Ücreti','Resmi Tatil Ek','Toplam Hakediş','Avans','Diğer Kesinti','Diğer Kesinti Açıklama','Ödenecek']]
+    .concat(rows.map(r => [r.e.name, n(r.e.salary), n(r.e.salary/30), n(r.paidDays), r.dd.D, r.dd.U, r.s.YG, r.dd.report, r.dd.sunday, n(r.deductDays), n(r.attCut), n(r.base), n(r.otHours), n(r.otPay), n(r.holidayPay), n(r.gross), n(r.adv), n(r.other), r.otherNote, n(r.net)]));
   const csv = '﻿' + lines.map(l => l.map(v => `"${String(v).replace(/"/g,'""')}"`).join(';')).join('\r\n');
   download(`maas_${ym}.csv`, csv, 'text/csv');
 };
@@ -495,11 +564,11 @@ render.izin = () => {
 // ---------- Ayarlar / yedek ----------
 render.ayarlar = () => {
   const s = db.settings;
-  $('#sHours').value = s.monthlyHours; $('#sOt').value = s.otRate; $('#sReport').value = s.deductReport ? '1' : '0'; $('#sWeekend').value = s.weekend;
+  $('#sHours').value = s.monthlyHours; $('#sOt').value = s.otRate; $('#sReport').value = s.deductReport ? '1' : '0'; $('#sWeekend').value = s.weekend; $('#sSunday').value = s.deductSunday ? '1' : '0';
 };
 $('#setForm').onsubmit = ev => {
   ev.preventDefault();
-  db.settings = { monthlyHours: parseFloat($('#sHours').value) || 225, otRate: parseFloat($('#sOt').value) || 1.5, deductReport: $('#sReport').value === '1', weekend: $('#sWeekend').value };
+  db.settings = { monthlyHours: parseFloat($('#sHours').value) || 225, otRate: parseFloat($('#sOt').value) || 1.5, deductReport: $('#sReport').value === '1', weekend: $('#sWeekend').value, deductSunday: $('#sSunday').value === '1' };
   save(); alert('Ayarlar kaydedildi.');
 };
 function download(name, content, type) {

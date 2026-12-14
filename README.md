@@ -8,15 +8,18 @@ Veriler tarayıcının yerel hafızasında (localStorage) saklanır; **Ayarlar /
 
 ## Sekmeler
 - **Personel:** ad, TC, görev, işe giriş/çıkış, doğum tarihi, aylık maaş (net/brüt).
-- **Puantaj:** aylık gün gün tablo. Ç çalıştı, H hafta tatili, T resmi tatil, RT resmi tatilde çalıştı, İ yıllık izin, R raporlu, Ü ücretsiz izin, D devamsız. Fazla mesai saati aylık girilir.
-- **Avanslar:** avans kaydı ve hangi ayın maaşından düşüleceği.
-- **Maaş Hesabı:** 30 gün esaslı ücret, kesinti günleri, fazla mesai, resmi tatil ilavesi, avans düşümü ve ödenecek tutar. CSV (Excel) çıktısı ve yazdırma.
+- **Puantaj:** aylık gün gün tablo. Ç çalıştı, H hafta tatili, T resmi tatil, RT resmi tatilde çalıştı, İ yıllık izin, R raporlu, Ü ücretsiz izin, D devamsız, YG yarım gün. Lejanttan bir kod seçip hücrelere tıklayarak hızlı işaretleme yapılır. Fazla mesai saati aylık girilir. Satır sonunda devamsız, ücretsiz izin, yarım gün ve kesilen gün toplamı görünür.
+- **Avans / Kesinti:** avans, ceza, borç/taksit ve diğer kesinti kayıtları; tutar (₺) ya da gün (yevmiye) olarak girilir ve seçilen ayın maaşından düşülür.
+- **Maaş Hesabı:** 30 gün esaslı ücret, günlük ücret, kesilen günler ve nedeni, devamsızlık kesintisi (₺), fazla mesai, resmi tatil ilavesi, avans ve diğer kesintiler, ödenecek tutar. CSV (Excel) çıktısı ve yazdırma.
 - **Yıllık İzin:** kıdeme göre hak ediş (1–5 yıl 14, 5–15 yıl 20, 15+ yıl 26 gün; 18 yaş altı / 50 yaş üstü en az 20 gün), kullanılan ve kalan izin.
 
 ## Hesaplama kuralları (Ayarlar'dan değiştirilebilir)
 - Saatlik ücret = aylık maaş ÷ 225
 - Fazla mesai = saatlik ücret × 1,5 × saat
-- Günlük ücret = aylık maaş ÷ 30; ücretsiz izin, devamsızlık ve (isteğe bağlı) rapor günleri düşülür
+- Günlük ücret = aylık maaş ÷ 30
+- Devamsızlık kesintisi = (D + Ü + 0,5 × YG + isteğe bağlı rapor günleri + isteğe bağlı hafta tatili) × günlük ücret
+- Hafta tatili kesintisi (varsayılan kapalı): H gününden önceki 6 gün içinde devamsız (D) günü varsa o H günü de düşülür
+- Ödenecek = hakediş − avans − diğer kesintiler
 - Resmi tatilde çalışılan her gün için +1 günlük ücret
 
 Not: Vergi ve SGK kesintileri hesaplanmaz; girilen maaş üzerinden ödenecek tutar bulunur.
