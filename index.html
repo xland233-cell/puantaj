@@ -192,7 +192,7 @@
   </div>
   <div class="card">
     <h2>Yedekleme</h2>
-    <p class="muted">Veriler sadece bu bilgisayardaki tarayıcıda saklanır. Düzenli olarak yedek alın.</p>
+    <p class="muted" id="storageInfo">Veriler sadece bu bilgisayardaki tarayıcıda saklanır. Düzenli olarak yedek alın.</p>
     <div class="row">
       <button class="btn" id="exportBtn">Yedek indir (.json)</button>
       <label class="btn sec" style="flex-direction:row;color:var(--accent);font-size:14px;cursor:pointer">Yedekten geri yükle<input type="file" id="importFile" accept=".json" class="hidden"></label>
@@ -220,10 +220,16 @@ const CODES = {
 const CYCLE = ['C','H','I','R','U','D','YG','T','RT'];
 const ADV_TYPES = { avans:'Avans', ceza:'Ceza', borc:'Borç / Taksit', diger:'Diğer kesinti' };
 
+// Masaüstü uygulamasında veriler bilgisayardaki bir dosyada, tarayıcıda localStorage'da tutulur.
+const DESKTOP = window.desktop || null;
+const store = DESKTOP
+  ? { get: () => DESKTOP.load(), set: v => DESKTOP.save(v) }
+  : { get: () => localStorage.getItem(KEY), set: v => localStorage.setItem(KEY, v) };
+
 let db = load();
 function load() {
   try {
-    const d = JSON.parse(localStorage.getItem(KEY));
+    const d = JSON.parse(store.get());
     if (d && d.employees) return Object.assign(defaults(), d, { settings: Object.assign(defaults().settings, d.settings) });
   } catch (e) {}
   return defaults();
@@ -231,7 +237,10 @@ function load() {
 function defaults() {
   return { employees: [], attendance: {}, overtime: {}, advances: [], settings: { monthlyHours:225, otRate:1.5, deductReport:true, weekend:'0', deductSunday:false, dailyHours:7.5 } };
 }
-function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
+function save() {
+  try { store.set(JSON.stringify(db)); }
+  catch (e) { alert('Veriler kaydedilemedi: ' + (e && e.message || e)); }
+}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
 // ---------- Yardımcılar ----------
@@ -637,11 +646,17 @@ $('#importFile').onchange = ev => {
       const d = JSON.parse(t);
       if (!d.employees) throw 0;
       if (!confirm('Mevcut veriler yedektekiyle değiştirilsin mi?')) return;
-      localStorage.setItem(KEY, JSON.stringify(d)); db = load(); alert('Yedek yüklendi.'); showTab('personel');
+      store.set(JSON.stringify(d)); db = load(); alert('Yedek yüklendi.'); showTab('personel');
     } catch (e) { alert('Geçersiz yedek dosyası.'); }
   });
   ev.target.value = '';
 };
+if (DESKTOP) {
+  $('#storageInfo').innerHTML = 'Veriler bu bilgisayarda şu klasörde saklanır: <b>' + esc(DESKTOP.dataDir) +
+    '</b><br>Program her gün otomatik yedek alır (son 60 gün, <i>Yedekler</i> klasöründe). Yine de ara sıra yedeği bir USB belleğe kopyalayın. ' +
+    '<button class="btn sec" id="openDirBtn" type="button">Veri klasörünü aç</button>';
+  $('#openDirBtn').onclick = () => DESKTOP.openDataDir();
+}
 $('#resetBtn').onclick = () => {
   if (!confirm('TÜM veriler silinecek. Emin misiniz?')) return;
   db = defaults(); save(); showTab('personel');
