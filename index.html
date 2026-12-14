@@ -80,6 +80,9 @@
   tr.paid td { background:#dcfce7; color:#166534; text-decoration:line-through; text-decoration-color:#15803d; }
   tr.paid td.chk { text-decoration:none; }
   td.chk { text-align:center; }
+  input.cash { width:105px; text-align:right; padding:4px 6px; font-variant-numeric:tabular-nums; }
+  input.cash.set { background:#fef3c7; border-color:#f59e0b; font-weight:600; }
+  tr.paid input.cash { text-decoration:line-through; background:#dcfce7; }
   td.chk input { width:18px; height:18px; cursor:pointer; }
   .tag-gr { display:inline-block; padding:1px 6px; border-radius:99px; background:#fef3c7; color:#92400e; font-size:11px; }
   .tag-kr { display:inline-block; padding:1px 6px; border-radius:99px; background:#e0e7ff; color:#3730a3; font-size:11px; }
@@ -279,6 +282,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7
 const $ = s => document.querySelector(s);
 const fmt = n => (Math.round(n*100)/100).toLocaleString('tr-TR', { minimumFractionDigits:2, maximumFractionDigits:2 });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtNum = n => (Math.round(n*100)/100).toLocaleString('tr-TR', { minimumFractionDigits:2, maximumFractionDigits:2 });
 const fmtDay = n => String(Math.round(n*100)/100).replace('.', ',');
 const fmtDate = s => s ? s.split('-').reverse().join('.') : '';
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
@@ -596,11 +600,18 @@ $('#bMonth').onchange = $('#bPayFilter').onchange = $('#bPaidFilter').onchange =
 // Ödeme şekli filtresi: resmi → resmi tutarı olanlar, gayriresmi → elden tutarı olanlar
 function bordroRows(ym) {
   const pf = $('#bPayFilter').value, sf = $('#bPaidFilter').value;
-  return payroll(ym).filter(r => (!pf || (pf === 'resmi' ? r.pt !== 'gayri' : r.pt !== 'resmi')) && (!sf || r.paid === (sf === '1')));
+  return payroll(ym).filter(r => (!pf || (pf === 'resmi' ? r.official > 0 : r.informal > 0)) && (!sf || r.paid === (sf === '1')));
 }
 $('#bTable').addEventListener('change', ev => {
-  const id = ev.target.dataset.paid; if (!id) return;
   const ym = $('#bMonth').value || thisMonth();
+  const cid = ev.target.dataset.cash;
+  if (cid) { // bu ayın elden (gayriresmi) tutarını elle değiştir; boş bırakılırsa hesaplanan tutara döner
+    db.cash ??= {}; db.cash[ym] ??= {};
+    const v = ev.target.value.trim().replace(/\./g, '').replace(',', '.');
+    if (v === '') delete db.cash[ym][cid]; else db.cash[ym][cid] = Math.max(0, parseFloat(v) || 0);
+    save(); render.bordro(); return;
+  }
+  const id = ev.target.dataset.paid; if (!id) return;
   db.paid ??= {}; db.paid[ym] ??= {};
   if (ev.target.checked) db.paid[ym][id] = today(); else delete db.paid[ym][id];
   save(); render.bordro();
@@ -625,11 +636,14 @@ function payroll(ym) {
     const adv = recs.filter(a => advKind(a) === 'avans').reduce((t,a) => t + advAmount(a), 0);
     const other = recs.filter(a => advKind(a) !== 'avans').reduce((t,a) => t + advAmount(a), 0);
     const otherNote = recs.filter(a => advKind(a) !== 'avans').map(a => ADV_TYPES[advKind(a)] + (a.note ? ': ' + a.note : '')).join(', ');
-    const net = gross - adv - other, pt = e.payType || 'resmi';
+    const calcNet = gross - adv - other, pt = e.payType || 'resmi';
     // Resmi (bankadan) / gayriresmi (elden) ayrımı: karışıkta resmi tutar sabit, kesinti ve ekler elden kısma yansır
-    const official = pt === 'gayri' ? 0 : pt === 'karisik' ? Math.max(0, Math.min(net, officialOf(e))) : net;
+    const official = pt === 'gayri' ? 0 : pt === 'karisik' ? Math.max(0, Math.min(calcNet, officialOf(e))) : calcNet;
+    // Maaş Hesabı'nda elle girilen elden tutar varsa o geçerli; ödenecek = resmi + elden
+    const cashSet = db.cash?.[ym]?.[e.id];
+    const informal = cashSet != null ? cashSet : calcNet - official, net = official + informal;
     const paid = !!db.paid?.[ym]?.[e.id];
-    return { e, s, dd, paidDays, deductDays, attCut, base, otHours, otPay, holidayPay, gross, adv, other, otherNote, net, pt, official, informal: net - official, paid, paidNet: paid ? net : 0 };
+    return { e, s, dd, paidDays, deductDays, attCut, base, otHours, otPay, holidayPay, gross, adv, other, otherNote, net, calcNet, pt, official, informal, cashSet: cashSet != null, paid, paidNet: paid ? net : 0 };
   });
 }
 render.bordro = () => {
@@ -652,7 +666,7 @@ render.bordro = () => {
       <td class="num" style="color:var(--danger)">${r.attCut ? '-' + fmt(r.attCut) : ''}</td>
       <td class="num">${r.otPay ? `${fmt(r.otPay)} <span class="muted">(${fmtDay(r.otHours)} s)</span>` : ''}</td><td class="num">${r.holidayPay ? fmt(r.holidayPay) : ''}</td>
       <td class="num">${fmt(r.gross)}</td><td class="num">${r.adv ? '-' + fmt(r.adv) : ''}</td><td class="num" title="${esc(r.otherNote)}">${r.other ? '-' + fmt(r.other) : ''}</td><td class="num"><b>${fmt(r.net)} ₺</b></td>
-      <td class="num">${r.official ? fmt(r.official) : ''}</td><td class="num">${r.informal ? fmt(r.informal) : ''}</td></tr>`).join('') +
+      <td class="num">${r.official ? fmt(r.official) : ''}</td><td class="num"><input class="cash ${r.cashSet ? 'set' : ''}" data-cash="${r.e.id}" value="${r.informal || r.cashSet ? fmtNum(r.informal) : ''}" placeholder="0" title="${r.cashSet ? 'Elle girildi (hesaplanan: ' + fmt(r.calcNet - r.official) + '). Hesaplanana dönmek için silin.' : 'Bu ayın elden ödenecek tutarını değiştirmek için yazın'}"></td></tr>`).join('') +
     `<tr class="total-row"><td></td><td>Toplam</td><td></td><td></td><td>${fmtDay(T('deductDays'))}</td><td class="num">${fmt(T('attCut'))}</td><td class="num">${fmt(T('otPay'))}</td>
       <td class="num">${fmt(T('holidayPay'))}</td><td class="num">${fmt(T('gross'))}</td><td class="num">${fmt(T('adv'))}</td><td class="num">${fmt(T('other'))}</td><td class="num">${fmt(T('net'))} ₺</td><td class="num">${fmt(T('official'))}</td><td class="num">${fmt(T('informal'))}</td></tr></tbody>`;
 };
