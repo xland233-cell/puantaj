@@ -20,7 +20,7 @@ Geliştirici notu: `npm install` ve `npm start` ile çalışır. `index.html`, `
 Veriler tarayıcının yerel hafızasında (localStorage) saklanır; **Ayarlar / Yedek** sekmesinden düzenli yedek alın.
 
 ## Sekmeler
-- **Personel:** ad, TC, görev, işe giriş/çıkış, doğum tarihi, aylık maaş (net/brüt), ödeme şekli: resmi (bankadan), gayriresmi (elden) ya da karışık (bankaya yatan resmi tutar girilir, kalanı elden).
+- **Personel:** ad, TC, görev, işe giriş/çıkış, doğum tarihi, resmi maaş (bankadan) ve gayriresmi maaş (elden) ayrı ayrı girilir, toplam aylık maaş bunların toplamıdır.
 - **Puantaj:** aylık gün gün tablo, **saatlik giriş**: hücreye o gün çalışılan saat yazılır (örn. 6 veya 5,5). Boş hücre tam gün (varsayılan 7,5 saat) sayılır; eksik saatler maaştan düşülür, fazlası fazla mesaiye eklenir, 0 devamsız demektir. Saat yerine kod da yazılabilir: Ç çalıştı, H hafta tatili, T resmi tatil, RT resmi tatilde çalıştı, İ yıllık izin, R raporlu, Ü ücretsiz izin, D devamsız, YG yarım gün. Lejanttan bir kod seçip hücrelere tıklayarak hızlı işaretleme yapılır. Fazla mesai saati aylık girilir. Satır sonunda devamsız, ücretsiz izin, yarım gün ve kesilen gün toplamı görünür.
 - **Avans / Kesinti:** avans, ceza, borç/taksit ve diğer kesinti kayıtları; tutar (₺) ya da gün (yevmiye) olarak girilir ve seçilen ayın maaşından düşülür.
 - **Maaş Hesabı:** 30 gün esaslı ücret, günlük ücret, kesilen günler ve nedeni, devamsızlık kesintisi (₺), fazla mesai, resmi tatil ilavesi, avans ve diğer kesintiler, ödenecek tutar; resmi (banka) ve gayriresmi (elden) tutarlar ayrı sütunda, ödeme şekli ve yatırıldı/yatırılmadı filtresi. "Yattı" kutusu işaretlenen çalışanın satırı yeşil ve üstü çizili görünür. CSV (Excel) çıktısı ve yazdırma.

@@ -118,10 +118,10 @@
       <label>Görevi<input id="empRole" style="width:150px"></label>
       <label>İşe Giriş Tarihi *<input type="date" id="empStart" required></label>
       <label>Doğum Tarihi<input type="date" id="empBirth"></label>
-      <label>Aylık Maaş (₺) *<input type="number" id="empSalary" min="0" step="0.01" required style="width:130px"></label>
+      <label>Resmi Maaş – banka (₺)<input type="number" id="empOfficial" min="0" step="0.01" style="width:130px" title="Bankadan yatan resmi maaş"></label>
+      <label>Gayriresmi Maaş – elden (₺)<input type="number" id="empInformal" min="0" step="0.01" style="width:130px" title="Elden ödenen maaş"></label>
+      <label>Toplam Aylık Maaş<input id="empTotal" readonly tabindex="-1" style="width:130px;background:#f3f4f6;font-weight:600"></label>
       <label>Maaş Türü<select id="empSalaryType"><option value="net">Net</option><option value="brut">Brüt</option></select></label>
-      <label>Ödeme Şekli<select id="empPayType"><option value="resmi">Resmi (bankadan)</option><option value="gayri">Gayriresmi (elden)</option><option value="karisik">Karışık (bir kısmı resmi)</option></select></label>
-      <label id="empOfficialLbl" class="hidden">Resmi (bankaya yatan) tutar ₺<input type="number" id="empOfficial" min="0" step="0.01" style="width:130px" title="Bankadan yatan resmi tutar; kalanı elden ödenir"></label>
       <label>Önceki Kullanılan İzin (gün)<input type="number" id="empPrevLeave" min="0" step="0.5" value="0" style="width:110px" title="Programa geçmeden önce kullanılmış yıllık izin günleri"></label>
       <label>Çıkış Tarihi<input type="date" id="empEnd"></label>
       <button class="btn" type="submit" id="empSubmit">Kaydet</button>
@@ -330,28 +330,32 @@ $('#empForm').onsubmit = ev => {
   const data = {
     name: $('#empName').value.trim(), tc: $('#empTc').value.trim(), role: $('#empRole').value.trim(),
     start: $('#empStart').value, birth: $('#empBirth').value, end: $('#empEnd').value,
-    salary: parseFloat($('#empSalary').value) || 0, salaryType: $('#empSalaryType').value,
-    payType: $('#empPayType').value, official: parseFloat($('#empOfficial').value) || 0,
+    official: parseFloat($('#empOfficial').value) || 0, informal: parseFloat($('#empInformal').value) || 0, salaryType: $('#empSalaryType').value,
     prevLeave: parseFloat($('#empPrevLeave').value) || 0,
   };
+  data.salary = data.official + data.informal;
+  if (!data.salary) return alert('Resmi veya gayriresmi maaştan en az birini girin.');
+  data.payType = data.informal && data.official ? 'karisik' : data.informal ? 'gayri' : 'resmi';
   if (id) Object.assign(empById(id), data); else db.employees.push({ id: uid(), ...data });
   db.employees.sort((a,b) => a.name.localeCompare(b.name, 'tr'));
   save(); resetEmpForm(); render.personel();
 };
 function resetEmpForm() {
-  $('#empForm').reset(); $('#empId').value = ''; togglePayType(); $('#empPrevLeave').value = 0;
+  $('#empForm').reset(); $('#empId').value = ''; updTotal(); $('#empPrevLeave').value = 0;
   $('#empFormTitle').textContent = 'Yeni Personel Ekle'; $('#empCancel').classList.add('hidden');
 }
 $('#empCancel').onclick = resetEmpForm;
-function togglePayType() { $('#empOfficialLbl').classList.toggle('hidden', $('#empPayType').value !== 'karisik'); }
-$('#empPayType').onchange = togglePayType;
+function updTotal() { $('#empTotal').value = fmt((parseFloat($('#empOfficial').value) || 0) + (parseFloat($('#empInformal').value) || 0)) + ' ₺'; }
+$('#empOfficial').oninput = $('#empInformal').oninput = updTotal;
+// Resmi (banka) kısım: eski kayıtlarda ödeme şeklinden türetilir
+const officialOf = e => e.payType === 'gayri' ? 0 : e.payType === 'karisik' ? Math.min(e.official || 0, e.salary) : (e.official != null && e.informal != null ? e.official : e.salary);
 const PAY_TYPES = { resmi:'Resmi', gayri:'Gayriresmi', karisik:'Karışık' };
-const payTag = e => (e.payType || 'resmi') === 'resmi' ? '' : (e.payType === 'gayri' ? ' <span class="tag-gr">Gayriresmi</span>' : ` <span class="tag-kr">Karışık · resmi ${fmt(e.official || 0)}</span>`);
+const payTag = e => (e.payType || 'resmi') === 'resmi' ? '' : (e.payType === 'gayri' ? ' <span class="tag-gr">Gayriresmi</span>' : ` <span class="tag-kr">Resmi ${fmt(officialOf(e))} + elden ${fmt(e.salary - officialOf(e))}</span>`);
 window.editEmp = id => {
   const e = empById(id);
   $('#empId').value = e.id; $('#empName').value = e.name; $('#empTc').value = e.tc || ''; $('#empRole').value = e.role || '';
   $('#empStart').value = e.start; $('#empBirth').value = e.birth || ''; $('#empEnd').value = e.end || '';
-  $('#empSalary').value = e.salary; $('#empSalaryType').value = e.salaryType || 'net'; $('#empPayType').value = e.payType || 'resmi'; $('#empOfficial').value = e.official || ''; togglePayType(); $('#empPrevLeave').value = e.prevLeave || 0;
+  const of = officialOf(e); $('#empOfficial').value = of || ''; $('#empInformal').value = (e.salary - of) || ''; updTotal(); $('#empSalaryType').value = e.salaryType || 'net'; $('#empPrevLeave').value = e.prevLeave || 0;
   $('#empFormTitle').textContent = 'Personel Düzenle: ' + e.name; $('#empCancel').classList.remove('hidden');
   window.scrollTo(0,0);
 };
@@ -623,7 +627,7 @@ function payroll(ym) {
     const otherNote = recs.filter(a => advKind(a) !== 'avans').map(a => ADV_TYPES[advKind(a)] + (a.note ? ': ' + a.note : '')).join(', ');
     const net = gross - adv - other, pt = e.payType || 'resmi';
     // Resmi (bankadan) / gayriresmi (elden) ayrımı: karışıkta resmi tutar sabit, kesinti ve ekler elden kısma yansır
-    const official = pt === 'gayri' ? 0 : pt === 'karisik' ? Math.max(0, Math.min(net, e.official || 0)) : net;
+    const official = pt === 'gayri' ? 0 : pt === 'karisik' ? Math.max(0, Math.min(net, officialOf(e))) : net;
     const paid = !!db.paid?.[ym]?.[e.id];
     return { e, s, dd, paidDays, deductDays, attCut, base, otHours, otPay, holidayPay, gross, adv, other, otherNote, net, pt, official, informal: net - official, paid, paidNet: paid ? net : 0 };
   });
