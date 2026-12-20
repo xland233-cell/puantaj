@@ -25,6 +25,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Puantaj-Windows
+          retention-days: 3
           path: |
             dist/*.exe
             dist/latest.yml
